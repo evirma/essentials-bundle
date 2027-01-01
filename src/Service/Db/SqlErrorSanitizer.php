@@ -31,15 +31,25 @@ final class SqlErrorSanitizer
         }, $params);
     }
 
+    /**
+     * Keeps the query structure, hides literals, numbers and comments. An unterminated form is hidden up to the end.
+     */
     public static function sql(string $sql): string
     {
         return preg_replace(
-            [
-                // An unterminated literal is hidden up to the end of the query.
-                "/'[^']*+(?:'|\z)/",
-                '/(?<![\w:$"])\d[\w.]*+/',
-            ],
-            ["'" . self::MASK . "'", self::MASK],
+            <<<'REGEX'
+                ~
+                    "[^"]*+"(*SKIP)(*F)                                                  # quoted name stays as is
+                    | "[^"]*+\z
+                    | --[^\n]*+
+                    | (?<comment>/\*(?:(?&comment)|(?!\*/).)*+(?:\*/|\z))                # comments may be nested
+                    | (?<![\w$\x80-\xff])\$(?<tag>(?:(?!\d)[\w\x80-\xff]++)?+)\$.*?(?:\$\k<tag>\$|\z)
+                    | (?<![\w$\x80-\xff])[eE]'(?:[^'\\]++|\\.|'')*+(?:'|\z)
+                    | '(?:[^']++|'')*+(?:'|\z)
+                    | (?<![\w$\x80-\xff])\d[\w.]*+
+                ~xs
+                REGEX,
+            self::MASK,
             $sql
         ) ?? '[sql hidden]';
     }
@@ -70,13 +80,14 @@ final class SqlErrorSanitizer
             ) ?? self::MASK;
         }
 
-        if (!str_contains($message, 'SQLSTATE[')) {
+        // The first code belongs to the error, the following ones may come from the value.
+        if (!preg_match('/SQLSTATE\[(\w+)/', $message, $matches)) {
             return $message;
         }
 
         // In data and syntax errors quotes hold the value, which may contain line breaks and quotes of its own:
         // hide it before cutting the lines. In other errors quotes hold names of constraints and columns.
-        if (preg_match('/SQLSTATE\[(?:22|42601)/', $message) && ($quote = strpos($message, '"')) !== false) {
+        if (preg_match('/^(?:22|42601)/', $matches[1]) && ($quote = strpos($message, '"')) !== false) {
             $message = substr($message, 0, $quote) . '"' . self::MASK . '"';
         }
 
