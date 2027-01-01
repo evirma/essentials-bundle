@@ -102,9 +102,10 @@ final class DbService
 
     private function convertException(Throwable $e, $sql = null, array $params = [], array $types = []): SqlDriverException
     {
+        SqlErrorSanitizer::cleanMessages($e);
         $message = $e->getMessage();
-        $message = preg_replace('#VALUES(.*?)ON\s+CONFLICT#usi', 'VALUES ({{VALUES}}) ON CONFLICT', $message);
-        $message = preg_replace('#with params\s*\[.*?]#usi', 'with params [{{PARAMS}}]', $message);
+        $sql = is_string($sql) ? SqlErrorSanitizer::sql($sql) : null;
+        $params = SqlErrorSanitizer::params($params);
 
         $exception = new SqlDriverException($message, $e);
         $exception->setExtra([
