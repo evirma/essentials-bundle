@@ -41,10 +41,10 @@ final class SqlErrorSanitizer
                 ~
                     "[^"]*+"(*SKIP)(*F)                                                  # quoted name stays as is
                     | "[^"]*+\z
-                    | --[^\n]*+
+                    | --[^\r\n]*+
                     | (?<comment>/\*(?:(?&comment)|(?!\*/).)*+(?:\*/|\z))                # comments may be nested
                     | (?<![\w$\x80-\xff])\$(?<tag>(?:(?!\d)[\w\x80-\xff]++)?+)\$.*?(?:\$\k<tag>\$|\z)
-                    | (?<![\w$\x80-\xff])[eE]'(?:[^'\\]++|\\.|'')*+(?:'|\z)
+                    | (?<![\w$\x80-\xff])[eE]'(?:[^'\\]++|\\(?:.|\z)|''|'\s*[\r\n]\s*')*+(?:'|\z)   # may continue on the next line
                     | '(?:[^']++|'')*+(?:'|\z)
                     | (?<![\w$\x80-\xff])\d[\w.]*+
                 ~xs
